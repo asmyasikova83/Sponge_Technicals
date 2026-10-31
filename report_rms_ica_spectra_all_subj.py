@@ -1,3 +1,6 @@
+##   1, report_rms_ica_spectra_all_subj.py
+##   2. plot_single_spectra.py
+##
 import os
 import mne
 import numpy as np
@@ -25,7 +28,6 @@ ch_renamed = {
     'T4-Ref': 'T4',
     'T6-Ref': 'T6',
     'O1-Ref': 'O1',
-    'Oz-Ref': 'Oz',
     'O2-Ref': 'O2'
 
 
@@ -66,14 +68,26 @@ def make_x_ticks(rms_uv, fname):
         n_points = 38
     elif fname.stem == 'Test5_DA_big_sensors_tense':
         n_points = 28
-    else:
+    elif fname.stem == 'Zhenya_9Oct26':
         n_points = 26
-    #n_points = 92
-    step = total_time_s / (n_points - 1)
+    else:
+        #n_points = 27
+        n_points = 92
 
+    #n_points = 92
+    #step = total_time_s / (n_points - 1)
     # Массив времени для каждой точки (от 0 до 330 с)
     time_axis = np.linspace(0, total_time_s, n_points)
     tick_labels = np.arange(0, round(raw.times[-1]) + 10, 10)
+    # Метки на минутах: 0, 1, 2, …
+    n_ticks = len(tick_labels)
+    tick_labels = [''] * n_ticks
+    counter = 0  # счётчик для 1, 2, 3...
+    for t in range(n_ticks):
+        if t % 6 == 0 and t > 0:  # каждый шестой, но пропускаем нулевой тик (0 мин)
+            counter += 1
+            tick_labels[t] = str(counter)
+
 
     return time_axis, tick_labels
 
@@ -126,9 +140,23 @@ def save_psd(freqs, psd_open, psd_closed, stem, out_dir, chan):
     print(f"PSD сохранён: {npz_path}")
     return npz_path
 
+def save_unepoched_psd(psd_obj, pic_dir, line):
+    fig = psd_obj.plot(
+    average=True,
+    show=False
+    )
+    for ax in fig.axes:
+        for line in ax.get_lines():
+            line.set_linewidth(1.5)  # подбери значение: 1.5–3.0 обычно хорошо
+    fig.axes[0].set_title(f'{line}', fontsize=14)
+    filename = f"psd_imp_{line}.png"
+    filepath = os.path.join(pic_dir, filename)
+
+    fig.savefig(filepath, dpi=300, bbox_inches='tight')
+    print(f"График сохранён: {filepath}")
+
 def segment_and_psd(reconst_raw_mean, events_open,events_closed):
     d = reconst_raw_mean.get_data()
-    print('reconst_raw_mean shape', d.shape)
     epochs_open_clean = mne.Epochs(
         reconst_raw_mean,
         events_open,
@@ -136,7 +164,7 @@ def segment_and_psd(reconst_raw_mean, events_open,events_closed):
         baseline=(0, 0.5),
         preload=True
     )
-    print(f"tmin={epochs_open_clean.tmin}, tmax={epochs_open_clean.tmax}")
+    """
     psd_open_clean = epochs_open_clean.compute_psd(
         method='welch',
         fmin=1.0, fmax=30.0,
@@ -145,6 +173,11 @@ def segment_and_psd(reconst_raw_mean, events_open,events_closed):
         remove_dc=True,
         n_jobs=4,
     )
+    """
+    psd_open_clean = epochs_open_clean.compute_psd(
+        method='multitaper',
+        fmin = 1.0, fmax = 30.0
+    )
     epochs_closed_clean = mne.Epochs(
         reconst_raw_mean,
         events_closed,
@@ -152,7 +185,7 @@ def segment_and_psd(reconst_raw_mean, events_open,events_closed):
         baseline=(0, 0.5),
         preload=True
     )
-
+    """
     psd_closed_clean = epochs_closed_clean.compute_psd(
         method='welch',
         fmin=1.0, fmax=30.0,
@@ -161,22 +194,35 @@ def segment_and_psd(reconst_raw_mean, events_open,events_closed):
         remove_dc=True,
         n_jobs=4,
     )
+    """
+    psd_closed_clean = epochs_closed_clean.compute_psd(
+        method='multitaper',
+        fmin = 1.0, fmax = 30.0
+    )
     psd_open_avg = psd_open_clean.get_data().mean(axis=0).mean(axis=0)
     psd_closed_avg = psd_closed_clean.get_data().mean(axis=0).mean(axis=0)
     freqs = psd_open_clean.freqs
 
     return psd_open_avg, psd_closed_avg, freqs
 
-base_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_EEG_session3_18Sep2026')
-pic_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_EEG_session3_18Sep2026\pics')
+chan = ['P3', 'Pz', 'P4', 'O1', 'O2']
+#chan = ['Fp1']
+
+#base_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_EEG_session4_9Oct2026')
+#pic_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_EEG_session4_9Oct2026\pics')
+#chan_dir = Path(fr'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_EEG_session4_9Oct2026\pics\{chan}')
+base_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_Impedance')
+pic_dir = Path(fr'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_Impedance\pics')
+chan_dir = Path(fr'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_Impedance\pics\{chan}')
+
+#pic_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sponge\Sponge_EEG_session3_18Sep2026\pics')
 #base_dir = Path(r'\\MCSSERVER\DB Temp\msasha\Sleep')
 #fname = base_dir / f'Sponge_EEG_session2_9Sep2026.edf'
 #fname = base_dir / f'Sponge_EEG_session1_27Aug2026.edf'
 #fname = base_dir / f'NeoRec_2026-08-27_16-01-28.edf'
 #fname = base_dir / f'NeoRec_2026-09-08_16-03-16.edf'
-
-#chan = ['P3', 'Pz', 'P4', 'O1', 'O2']
-chan = ['Fp1']
+os.makedirs(pic_dir, exist_ok=True)
+os.makedirs(chan_dir, exist_ok=True)
 
 for fname in sorted(base_dir.glob('*.bdf')):
     print(f"Обрабатываем: {fname.name}")
@@ -220,8 +266,9 @@ for fname in sorted(base_dir.glob('*.bdf')):
 
         # Настройка меток времени
         plt.xticks(time_axis)  # или используй tick_indices, если они у тебя есть
-        ax.set_xticklabels(tick_labels, rotation=0, fontsize=6)
-        plt.xlabel('Время (s)')
+        ax.set_xticklabels([''] * len(tick_labels))
+        ax.set_xticklabels(tick_labels, rotation=45, fontsize=12)
+        plt.xlabel('Время (мин)')
         plt.ylabel('Канал')
         plt.title(f'Карта шума (RMS) - {fname.stem}')
 
@@ -235,9 +282,12 @@ for fname in sorted(base_dir.glob('*.bdf')):
         fig.savefig(rms_fname, dpi=300, bbox_inches='tight')
         print(f"Heatmap сохранён: {rms_fname}")
 
-        plt.close(fig)  # освобождаем память
+        plt.close(fig)
 
-        #raw_picked = raw.drop_channels(['Cz'])
+        raw_picked = raw.copy()
+
+        # clip по микровольтам: например, ±100 мкВ
+        #raw_picked.apply_function(lambda x: np.clip(x, -100e-6, 100e-6), picks='eeg')
 
         raw_picked.notch_filter(
         freqs=50,
@@ -262,9 +312,11 @@ for fname in sorted(base_dir.glob('*.bdf')):
         raw_ica.set_montage(montage, on_missing='warn')  # warn покажет, какие каналы не нашли
         chs_with_loc = [ch for ch, ch_info in zip(raw_ica.ch_names, raw_ica.info['chs']) if ch_info.get('loc') is not None]
         print(f"Каналы с координатами: {len(chs_with_loc)} из {len(raw_ica.ch_names)}")
-
+        """
+        
         ica = ICA(n_components=0.95, method='fastica', random_state=42)
         ica.fit(raw_ica, reject=dict(eeg=200e-6))
+
         fig_components  = ica.plot_components(ch_type='eeg', show=True)
         ica_fname = pic_dir / f"ica_components_{fname.stem}.png"
         fig_components.savefig(ica_fname, dpi=300, bbox_inches='tight')
@@ -273,33 +325,60 @@ for fname in sorted(base_dir.glob('*.bdf')):
         fig_sources = ica.plot_sources(raw_ica, show_scrollbars=False)
         ica_sources_fname = pic_dir / f"ica_soures_{fname.stem}.png"
         fig_sources.savefig(ica_sources_fname, dpi=300, bbox_inches='tight')
-        plt.close('all')
 
-        #ica.plot_properties(raw_ica, picks=[0, 1])
-
-        if fname.stem == 'Test1_Zhenya_small_sensors':
-            print(f'excluding...{fname.stem}')
-            ica.exclude = [3, 7, 2]
-        if fname.stem == 'Test2_Zhenya_big_sensors_tense':
-            print(f'excluding...{fname.stem}')
-            ica.exclude = [3, 1, 2, 11, 8]
-        if fname.stem == 'Test3_Zhenya_big_sensors_loose':
-            print(f'excluding...{fname.stem}')
-            ica.exclude = [0, 1, 3, 5, 11]
-        if fname.stem == 'Test4_DA_small_sensor':
-            print(f'excluding...{fname.stem}')
-            ica.exclude = [0, 1, 2, 3, 4, 5, 8 ]
-        if fname.stem == 'Test5_DA_big_sensors_tense':
-            ica.exclude = [3, 9 ]
-
+        fig_properties = ica.plot_properties(raw_ica)
+        ica_properties_fname = pic_dir / f"ica_properties_{fname.stem}.png"
+        fig_properties.savefig(ica_properties_fname, dpi=300, bbox_inches='tight')
+        """
+        if fname.stem == 'Zhenya_9Oct26':
+            print(f'Excluding...{fname.stem}')
+            ica.exclude = [0, 3, 6, 9]
+        if fname.stem == 'Masha_9Oct26':
+            print(f'Excluding...{fname.stem}')
+            ica.exclude = [0, 3, 4]
+        if fname.stem == 'Impedance_4_hours':
+            print(f'Excluding...{fname.stem}')
+            ica.exclude = [0, 2, 7]
         reconst_raw = raw_ica.copy()
-        print(reconst_raw, 'reconst_raw')
         ica.apply(reconst_raw)
 
         raw_ica.plot()
         reconst_raw.plot()
-        #plt.show()
+        plt.show()
+        plt.close('all')
 
+        imp = 1
+        if imp:
+            bads = ['T4']
+            reconst_raw.info['bads'] = bads
+            posterior_picks = ['P3', 'P4', 'Pz', 'O1', 'O2']
+            #anterior_picks = ['Fp1', 'Fp2', 'F7', 'F8']
+            anterior_picks = ['Fp1']
+            psd_obj_ant = reconst_raw.copy().pick_channels(anterior_picks).compute_psd(fmax=12)
+            psds_ant, freqs = psd_obj_ant.get_data(return_freqs=True)
+            psd_avg_ant = psds_ant.mean(axis=0) * 1e12
+            psd_obj_post = reconst_raw.copy().pick_channels(posterior_picks).compute_psd(fmax=12)
+            psds_post, freqs = psd_obj_post.get_data(return_freqs=True)
+            psd_avg_post = psds_post.mean(axis=0) * 1e12
+
+            psd_post_db = 10 * np.log10(psd_avg_post)
+            psd_ant_db = 10 * np.log10(psd_avg_ant)
+
+            plt.figure(figsize=(8, 5), dpi=150)
+            plt.plot(freqs, psd_post_db, linewidth=2.5, label='Posterior (P3,P4,Pz,O1,O2)')
+            plt.plot(freqs, psd_ant_db, linewidth=2.5, label='Anterior (Fp1,Fp2,F7,F8)')
+            plt.xlabel('Частота (Гц)')
+            plt.ylabel('PSD (дБ, мкВ²/Гц)')
+            plt.title(f'Усреднённый PSD: Posterior vs Anterior')
+            plt.grid(True, linestyle='--', alpha=0.4)
+            plt.legend(loc='best')
+            filename = "psd_posterior_vs_anterior_avg.png"
+            filepath = os.path.join(pic_dir, filename)
+            plt.savefig(filepath, dpi=300, bbox_inches='tight')
+
+            #psd_obj = reconst_raw.pick_channels(anterior_picks).compute_psd(fmax=20)
+            #save_unepoched_psd(psd_obj, pic_dir, line='anterior')
+        """
         # Spectra
         events_open,  events_closed  = get_events(raw)
         print('events_open', events_open)
@@ -307,7 +386,7 @@ for fname in sorted(base_dir.glob('*.bdf')):
 
         reconst_raw_mean = average_raw(reconst_raw, chan)
         psd_open_reconst_avg, psd_closed_reconst_avg, freqs = segment_and_psd(reconst_raw_mean, events_open,events_closed)
-        save_psd(freqs, psd_open_reconst_avg, psd_closed_reconst_avg, fname.stem, pic_dir, chan)
+        save_psd(freqs, psd_open_reconst_avg, psd_closed_reconst_avg, fname.stem, chan_dir, chan)
 
         raw_mean = average_raw(raw, chan)
         psd_open_avg, psd_closed_avg, freqs = segment_and_psd(raw_mean, events_open,events_closed)
@@ -321,7 +400,7 @@ for fname in sorted(base_dir.glob('*.bdf')):
         #ax.semilogy(freqs, psd_closed_avg * 10e9, linewidth=2, linestyle='--', label='Закрытые глаза до чистки')
 
         ax.set_xlabel('Частота (Гц)')
-        ax.set_ylabel('Мощность (мкВ²/Гц)')
+        ax.set_ylabel('Мощность (В²/Гц)')
         ax.set_title(f'PSD: {fname.stem} Открытые vs Закрытые глаза  ( {chan})')
         ax.grid(True, which="both", ls="--", alpha=0.3)
         ax.legend(loc='best')
@@ -335,6 +414,7 @@ for fname in sorted(base_dir.glob('*.bdf')):
         print(f"График сохранён: {spectra_fname}")
 
         plt.close(fig)
+        """
     except Exception as e:
         print(f"Ошибка при чтении {fname.name}: {e}")
         # Если нужно — продолжить обработку остальных файлов, а не падать
